@@ -6,6 +6,36 @@ liste des arrets d'une ligne avec les trams/bus en circulation places dessus.
 Aucun backend, aucune installation : ca s'ouvre dans un navigateur comme
 n'importe quel site, et ca s'installe comme une appli (PWA) sur telephone.
 
+## Apercu
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/arrets-ligne.png" width="230" alt="Liste des arrets du Tram B avec ses deux branches et les trams en circulation places sur la ligne" /><br />
+      <sub><b>Arrets d'une ligne</b> : branches, prochains passages, correspondances, trams en circulation avec leur numero</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/carte-ligne.jpeg" width="230" alt="Carte du Tram A centree sur une rame, avec l'onglet de ses prochains arrets" /><br />
+      <sub><b>Carte d'une ligne</b> : vehicules en temps reel, prochains arrets d'une rame</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/tous-les-trams.jpeg" width="230" alt="Carte de tous les trams en circulation avec le recapitulatif par ligne" /><br />
+      <sub><b>Tous les trams</b> : tout le reseau d'un coup d'oeil</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/accueil.png" width="230" alt="Accueil : recherche d'arret et lignes en service" /><br />
+      <sub><b>Accueil</b> : recherche d'arret, lignes en service</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/arret.png" width="230" alt="Tableau des prochains passages a Quinconces" /><br />
+      <sub><b>Tableau d'un arret</b> : prochains passages, favori</sub>
+    </td>
+    <td></td>
+  </tr>
+</table>
+
 ## Fonctionnalites
 
 ### Arrets
