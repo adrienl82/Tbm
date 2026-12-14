@@ -157,6 +157,32 @@ test("parseLines indexes lines by ref with their public code/name", () => {
   assert.equal(line.name, "Tram A");
 });
 
+test("parseLines keeps each line's SIRI directions in feed order", () => {
+  const lines = parseLines({
+    Siri: {
+      LinesDelivery: {
+        AnnotatedLineRef: [
+          {
+            LineRef: { value: "bordeaux:Line:59:LOC" },
+            LineCode: { value: "A" },
+            LineName: [{ value: "Tram A" }],
+            Destinations: [
+              { PlaceName: [{ value: "Le Haillan Rostand" }], DirectionRef: { value: "0" } },
+              { PlaceName: [{ value: "La Gardette" }], DirectionRef: { value: "1" } },
+            ],
+          },
+          { LineRef: { value: "no-destinations" }, LineCode: { value: "X" }, LineName: [{ value: "X" }] },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(lines.get("bordeaux:Line:59:LOC").directions, [
+    { ref: "0", name: "Le Haillan Rostand" },
+    { ref: "1", name: "La Gardette" },
+  ]);
+  assert.deepEqual(lines.get("no-destinations").directions, []);
+});
+
 test("parseLines classifies trams (single-letter code, name starting with Tram) vs everything else as bus", () => {
   const payload = {
     Siri: {

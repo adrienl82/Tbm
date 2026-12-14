@@ -17,6 +17,42 @@
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
+    <!-- Icon sprite: each <svg><use href="#i-..."/></svg> below draws one of
+         these. Stroke/fill come from the using <svg> (currentColor), so an
+         icon takes its button's text color. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24">
+        <path d="M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2-6-2z" />
+        <path d="M9 4.5v13M15 6.5v13" />
+      </symbol>
+      <symbol id="i-stops" viewBox="0 0 24 24">
+        <path d="M6 5v14M11 6h9M11 12h9M11 18h6" />
+        <circle cx="6" cy="6" r="2" fill="currentColor" />
+        <circle cx="6" cy="12" r="2" fill="currentColor" />
+        <circle cx="6" cy="18" r="2" fill="currentColor" />
+      </symbol>
+      <symbol id="i-star" viewBox="0 0 24 24">
+        <path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z" />
+      </symbol>
+      <symbol id="i-locate" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="2.6" fill="currentColor" />
+        <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+      </symbol>
+      <symbol id="i-tram" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="3" />
+        <path d="M6 12.5h12M10 3h4M12 3v3M8.5 21l1.5-3M15.5 21l-1.5-3" />
+        <circle cx="9" cy="15.2" r="0.9" fill="currentColor" />
+        <circle cx="15" cy="15.2" r="0.9" fill="currentColor" />
+      </symbol>
+      <symbol id="i-bus" viewBox="0 0 24 24">
+        <rect x="5" y="3.5" width="14" height="14.5" rx="3" />
+        <path d="M5 11h14M8 18v2.5M16 18v2.5" />
+        <circle cx="8.5" cy="14.5" r="1" fill="currentColor" />
+        <circle cx="15.5" cy="14.5" r="1" fill="currentColor" />
+      </symbol>
+    </svg>
     <main id="app">
       <button id="home-link" type="button">
         <img src="img/tbm-logo.png" alt="TBM Temps Reel" />
@@ -27,8 +63,14 @@
            stays visible and usable from every screen (search, board,
            favorites), not just above the search results. -->
       <div class="mode-filters">
-        <label><input type="checkbox" id="filter-tram" name="modes" value="tram" form="search-form" checked /> Tram</label>
-        <label><input type="checkbox" id="filter-bus" name="modes" value="bus" form="search-form" checked /> Bus</label>
+        <label class="chip">
+          <input type="checkbox" id="filter-tram" name="modes" value="tram" form="search-form" checked />
+          <svg class="chip-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-tram" /></svg> Tram
+        </label>
+        <label class="chip">
+          <input type="checkbox" id="filter-bus" name="modes" value="bus" form="search-form" checked />
+          <svg class="chip-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bus" /></svg> Bus
+        </label>
       </div>
 
       <section id="screen-search">
@@ -49,9 +91,9 @@
 
       <section id="screen-board" hidden>
         <header class="board-header">
-          <button id="back-from-board" class="link">&lt; Retour</button>
+          <button id="back-from-board" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
           <h2 id="board-title"></h2>
-          <button id="favorite-toggle" class="link">&#9734; Ajouter aux favoris</button>
+          <button id="favorite-toggle" class="link" type="button" aria-pressed="false" title="Ajouter aux favoris"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-star" /></svg><span id="favorite-label">Favori</span></button>
         </header>
         <p id="board-status" class="status"></p>
         <ul id="board-passages" class="passage-list"></ul>
@@ -59,7 +101,7 @@
 
       <section id="screen-favorites" hidden>
         <header class="board-header">
-          <button id="back-from-favorites" class="link">&lt; Retour</button>
+          <button id="back-from-favorites" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
           <h2>Mes favoris</h2>
         </header>
         <ul id="favorites-list" class="stop-list"></ul>
@@ -67,14 +109,17 @@
 
       <section id="screen-map" hidden>
         <header class="board-header">
-          <button id="back-from-map" class="link">&lt; Retour</button>
+          <button id="back-from-map" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
           <h2 id="map-title"></h2>
+          <button id="map-to-stops" class="link" type="button" hidden><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stops" /></svg>Arrets</button>
         </header>
         <p id="map-status" class="status"></p>
         <div id="direction-filters" class="direction-filters" hidden>
-          <label><input type="checkbox" id="dir-0" checked /> <span id="dir-0-label">Sens 1</span></label>
-          <label><input type="checkbox" id="dir-1" checked /> <span id="dir-1-label">Sens 2</span></label>
-          <button id="recenter-button" class="link" type="button" aria-label="Recentrer sur ma position" title="Recentrer sur ma position">&#8853;</button>
+          <label class="chip"><input type="checkbox" id="dir-0" checked /> <span id="dir-0-label">Sens 1</span></label>
+          <label class="chip"><input type="checkbox" id="dir-1" checked /> <span id="dir-1-label">Sens 2</span></label>
+          <button id="recenter-button" class="link icon-button" type="button" aria-label="Recentrer sur ma position" title="Recentrer sur ma position">
+            <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-locate" /></svg>
+          </button>
         </div>
         <div id="line-map"></div>
         <div id="map-tabs" class="map-tabs" hidden>
@@ -99,6 +144,19 @@
           </div>
           <!-- one .tab-pane per double-tapped vehicle, added by app.js -->
         </div>
+      </section>
+      <!-- A line's stops in order, one direction at a time, drawn as a
+           vertical line with the vehicles currently running placed along
+           it (see openLineStops in app.js). -->
+      <section id="screen-stops" hidden>
+        <header class="board-header">
+          <button id="back-from-stops" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
+          <h2 id="stops-title" class="line-title"></h2>
+          <button id="stops-to-map" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-map" /></svg>Carte</button>
+        </header>
+        <div id="stops-directions" class="direction-tabs" role="tablist"></div>
+        <p id="stops-status" class="status"></p>
+        <div id="stops-diagram" class="line-diagram"></div>
       </section>
     </main>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>

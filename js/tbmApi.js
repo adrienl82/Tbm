@@ -99,6 +99,10 @@ function lineMode(name, code) {
   return /^tram\b/i.test(name) && /^[a-f]$/i.test(code) ? "tram" : "bus";
 }
 
+// Each line also carries its directions as SIRI announces them -- the
+// DirectionRef ("0"/"1") that estimated-timetable is queried with, and a
+// PlaceName listing that direction's usual destinations (e.g. "Hopital
+// Pellegrin / Le Haillan Rostand") -- in feed order.
 export function parseLines(payload) {
   const refs = payload?.Siri?.LinesDelivery?.AnnotatedLineRef ?? [];
   const byRef = new Map();
@@ -106,7 +110,10 @@ export function parseLines(payload) {
     const ref = entry.LineRef.value;
     const code = entry.LineCode?.value ?? "";
     const name = firstValue(entry.LineName);
-    byRef.set(ref, { ref, code, name, mode: lineMode(name, code) });
+    const directions = (entry.Destinations ?? [])
+      .filter((destination) => destination.DirectionRef?.value !== undefined)
+      .map((destination) => ({ ref: String(destination.DirectionRef.value), name: firstValue(destination.PlaceName) }));
+    byRef.set(ref, { ref, code, name, mode: lineMode(name, code), directions });
   }
   return byRef;
 }
@@ -254,6 +261,15 @@ export class TbmClient {
     );
     this._linesByRef = parseLines(payload);
     return this._linesByRef;
+  }
+
+  // Raw estimated-timetable payload for one line + direction: its journeys
+  // running now or due within the next hour or so, each with its full
+  // ordered list of stops and their aimed/expected times. Parsed by
+  // lineStops.js's parseEstimatedTimetable (kept out of here so that module,
+  // which already builds on this one, doesn't become a circular import).
+  async estimatedTimetablePayload(lineRef, directionRef) {
+    return this._get("estimated-timetable.json", { LineRef: lineRef, DirectionRef: directionRef });
   }
 
   // Every known line (tram and bus), for browsing by line rather than by

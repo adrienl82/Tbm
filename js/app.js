@@ -10,6 +10,13 @@ import {
   summarizeByDirection,
 } from "./vehiclePositions.js";
 import { fetchTripStops } from "./tripUpdates.js";
+import {
+  buildDirection,
+  diagramTermini,
+  formatWait,
+  parseEstimatedTimetable,
+  placeVehicles,
+} from "./lineStops.js";
 import { distanceMeters, isNearAnyPoint, shapeCoversStops } from "./geoBounds.js";
 import {
   angleBetweenBearings,
@@ -96,6 +103,7 @@ const screens = {
   board: document.getElementById("screen-board"),
   favorites: document.getElementById("screen-favorites"),
   map: document.getElementById("screen-map"),
+  stops: document.getElementById("screen-stops"),
 };
 
 let refreshTimer = null;
@@ -250,24 +258,29 @@ function lineBadgeElement(line, onSelect) {
   const li = document.createElement("li");
   li.className = "line-badge";
   li.textContent = line.code;
-
-  if (line.mode === "tram") {
-    li.style.background = TRAM_LINE_COLORS[line.code] ?? DEFAULT_LINE_COLOR;
-    li.style.color = "#ffffff";
-  } else {
-    const style = busLineStyle(passage);
-    if (style?.outline) {
-      li.style.background = "#ffffff";
-      li.style.color = style.outline;
-      li.style.border = `2px solid ${style.outline}`;
-    } else {
-      li.style.background = style?.background ?? DEFAULT_LINE_COLOR;
-      li.style.color = style?.color ?? "#ffffff";
-    }
-  }
-
+  paintSolidBadge(li, passage);
   li.addEventListener("click", () => onSelect(passage));
   return li;
+}
+
+// The solid-fill badge look shared by the home screen's line grid, the stops
+// screen's title and its connection badges: the line's own color as a
+// background for a tram or most buses, a white outlined badge for ScoDi.
+function paintSolidBadge(el, passage, outlineWidth = 2) {
+  if (passage.mode === "tram") {
+    el.style.background = TRAM_LINE_COLORS[passage.lineCode] ?? DEFAULT_LINE_COLOR;
+    el.style.color = "#ffffff";
+    return;
+  }
+  const style = busLineStyle(passage);
+  if (style?.outline) {
+    el.style.background = "#ffffff";
+    el.style.color = style.outline;
+    el.style.border = `${outlineWidth}px solid ${style.outline}`;
+  } else {
+    el.style.background = style?.background ?? DEFAULT_LINE_COLOR;
+    el.style.color = style?.color ?? "#ffffff";
+  }
 }
 
 function sortByCode(lines) {
@@ -365,18 +378,33 @@ function selectedModes() {
 }
 
 // Keeps the URL's query string (?arret=...&modes=tram&modes=bus[&stop=ref]
-// [&line=ref | &fleet=tram|bus][&zoom=&lat=&lng=][&veh=id1,id2&active=id|all])
+// [&line=ref[&view=stops&dir=0|1] | &fleet=tram|bus][&zoom=&lat=&lng=]
+// [&veh=id1,id2&active=id|all])
 // in sync with the current form/screen so a page refresh -- or a
 // bookmarked/shared link -- restores the exact same search, filters,
-// whichever of a stop board/line map/fleet map was open, and (for a map)
+// whichever of a stop board/line map/line stops/fleet map was open (and for
+// the stops list, which direction), and (for a map)
 // its pan/zoom and open vehicle detail tabs. The arret/modes part is built
 // straight from the form's own GET encoding (FormData); everything else is
 // added on top, whichever applies -- omitting a field (the default) drops
 // it from the URL entirely rather than carrying over a stale one.
-function syncUrl({ stop = null, line = null, fleet = null, zoom = null, lat = null, lng = null, veh = null, active = null } = {}) {
+function syncUrl({
+  stop = null,
+  line = null,
+  view = null,
+  dir = null,
+  fleet = null,
+  zoom = null,
+  lat = null,
+  lng = null,
+  veh = null,
+  active = null,
+} = {}) {
   const params = new URLSearchParams(new FormData(searchForm));
   if (stop) params.set("stop", stop);
   if (line) params.set("line", line);
+  if (view) params.set("view", view);
+  if (dir !== null) params.set("dir", dir);
   if (fleet) params.set("fleet", fleet);
   if (zoom !== null) params.set("zoom", zoom);
   if (lat !== null) params.set("lat", lat.toFixed(5));
@@ -1499,8 +1527,12 @@ async function openLineMap(passage, restore = null) {
   resetMapTabs();
   resetDirectionFilter(true);
   // The line list opens the map straight from search; a passage badge opens
-  // it from the board. "Retour" should go back to whichever that was.
-  mapReturnScreen = Object.keys(screens).find((key) => !screens[key].hidden) ?? "search";
+  // it from the board. "Retour" should go back to whichever that was --
+  // switching over from the same line's stops list is just another view of
+  // it, so that keeps whatever the stops list would have gone back to.
+  const openedFrom = Object.keys(screens).find((key) => !screens[key].hidden);
+  if (openedFrom !== "stops") mapReturnScreen = openedFrom ?? "search";
+  document.getElementById("map-to-stops").hidden = false;
   showScreen("map");
   syncUrl({ line: passage.lineRef });
   const map = ensureLineMap();
@@ -1525,6 +1557,8 @@ async function openLineMap(passage, restore = null) {
   activeVehicles = [];
 
   const color = passageAccentColor(passage);
+  // Tints the direction filter chips in the line's own color.
+  screens.map.style.setProperty("--line-color", color);
 
   let stops = [];
   try {
@@ -1702,6 +1736,7 @@ async function openFleetMap(mode, restore = null) {
   resetMapTabs();
   resetDirectionFilter(false); // fleet map: "direction" isn't one thing across lines
   mapReturnScreen = Object.keys(screens).find((key) => !screens[key].hidden) ?? "search";
+  document.getElementById("map-to-stops").hidden = true; // no single line's stops to list
   showScreen("map");
   syncUrl({ fleet: mode });
   const map = ensureLineMap();
@@ -1788,10 +1823,517 @@ function closeLineMap() {
   currentFleetContext = null;
 }
 
+// ---------------------------------------------------------------------------
+// Line stops screen: the line's stops in travel order, one direction at a
+// time, drawn as a vertical line (like infotbm's own "Horaires" page for a
+// line) with every vehicle currently running placed along it, and each
+// stop's next passages. The data side lives in lineStops.js.
+
+// The stop order and per-stop times come from SIRI's estimated-timetable,
+// which changes slowly -- refreshed less often than vehicle positions
+// (every REFRESH_INTERVAL_MS).
+const STOPS_TIMETABLE_REFRESH_MS = 30000;
+// Branch/variant patterns seen on earlier visits, per line + direction, so a
+// branch with nothing running in the feed's ~1h window still shows (see
+// lineStops.js mergeRememberedPatterns).
+const STOPS_MEMORY_PREFIX = "tbm.lineStops.v1.";
+const CONNECTIONS_SHOWN = 8; // connection badges per stop before a "+N"
+const VEHICLE_MIN_GAP_PX = 20; // nudge apart vehicle labels closer than this
+
+let stopsState = null;
+let stopsRefreshTimer = null;
+let stopsRequestId = 0;
+
+function loadStopsMemory(lineRef, directionRef) {
+  try {
+    const raw = localStorage.getItem(`${STOPS_MEMORY_PREFIX}${lineRef}.${directionRef}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null; // corrupted entry or storage disabled: start from the live feed alone
+  }
+}
+
+function saveStopsMemory(lineRef, directionRef, memory) {
+  try {
+    localStorage.setItem(`${STOPS_MEMORY_PREFIX}${lineRef}.${directionRef}`, JSON.stringify(memory));
+  } catch {
+    // storage full or disabled: the list just won't remember branches between visits
+  }
+}
+
+function syncStopsUrl() {
+  if (!stopsState) return;
+  syncUrl({ line: stopsState.passage.lineRef, view: "stops", dir: stopsState.activeDir });
+}
+
+function closeLineStops() {
+  stopsRequestId++; // drops a load still in flight (see openLineStops)
+  if (stopsRefreshTimer) {
+    clearInterval(stopsRefreshTimer);
+    stopsRefreshTimer = null;
+  }
+  stopsState = null;
+}
+
+async function openLineStops(passage, { dir = null } = {}) {
+  const openedFrom = Object.keys(screens).find((key) => !screens[key].hidden);
+  // Switching over from the same line's map keeps wherever the map would
+  // have gone back to -- they're two views of the same line.
+  if (openedFrom !== "map") mapReturnScreen = openedFrom ?? "search";
+  closeLineStops();
+  // Loading is async; leaving the screen (closeLineStops) or opening another
+  // line meanwhile bumps stopsRequestId, so a late response is dropped
+  // rather than restarting a refresh loop for a screen no longer shown.
+  const requestId = stopsRequestId;
+  showScreen("stops");
+  screens.stops.style.setProperty("--line-color", passageAccentColor(passage));
+
+  const titleEl = document.getElementById("stops-title");
+  titleEl.innerHTML = "";
+  const badge = document.createElement("span");
+  badge.className = "line-badge-round";
+  badge.textContent = passage.lineCode;
+  paintSolidBadge(badge, passage);
+  titleEl.append(badge, document.createTextNode(passage.lineName || `${passage.mode === "tram" ? "Tram" : "Bus"} ${passage.lineCode}`));
+
+  const statusEl = document.getElementById("stops-status");
+  statusEl.textContent = "Chargement des arrets...";
+  document.getElementById("stops-directions").innerHTML = "";
+  document.getElementById("stops-diagram").innerHTML = "";
+  syncUrl({ line: passage.lineRef, view: "stops", dir });
+
+  let lines = [];
+  let linePlatforms = [];
+  let groups = [];
+  try {
+    [lines, linePlatforms, groups] = await Promise.all([
+      client.listLines(),
+      client.stopsForLine(passage.lineRef),
+      client.listStops(),
+    ]);
+  } catch (err) {
+    if (requestId === stopsRequestId) statusEl.textContent = `Erreur : ${err.message}`;
+    return;
+  }
+  if (requestId !== stopsRequestId) return;
+
+  const linesByRef = new Map(lines.map((line) => [line.ref, line]));
+  const directions = linesByRef.get(passage.lineRef)?.directions?.length
+    ? linesByRef.get(passage.lineRef).directions
+    : [
+        { ref: "0", name: "" },
+        { ref: "1", name: "" },
+      ];
+  // A stop row opens that stop's board, and lists the other lines serving
+  // it -- both come from the stop as search knows it (grouped by name).
+  const groupByStopId = new Map();
+  for (const group of groups) {
+    for (const ref of group.refs) {
+      const id = stopNumericId(ref);
+      if (id) groupByStopId.set(id, group);
+    }
+  }
+
+  const state = {
+    passage,
+    linesByRef,
+    directions,
+    activeDir: directions.some((direction) => direction.ref === dir) ? dir : directions[0].ref,
+    models: new Map(), // directionRef -> buildDirection() result
+    errors: new Map(), // directionRef -> message
+    vehicles: [],
+    timetableAt: 0,
+    stopCoords: new Map(
+      linePlatforms.map((stop) => [stopNumericId(stop.ref), [stop.latitude, stop.longitude]]).filter(([id]) => id),
+    ),
+    groupByStopId,
+    renderedKey: null,
+    rowsByKey: new Map(),
+    segmentByKey: new Map(),
+    vehicleEls: new Map(),
+  };
+  stopsState = state;
+  syncStopsUrl();
+
+  await refreshLineStops(true);
+  if (stopsState !== state) return; // left (or switched line) while loading
+  stopsRefreshTimer = setInterval(() => refreshLineStops(false), REFRESH_INTERVAL_MS);
+}
+
+async function refreshLineStops(forceTimetable = false) {
+  const state = stopsState;
+  if (!state) return;
+  const lineRef = state.passage.lineRef;
+  const wantTimetable = forceTimetable || Date.now() - state.timetableAt >= STOPS_TIMETABLE_REFRESH_MS;
+
+  const [timetables, vehicles] = await Promise.all([
+    wantTimetable
+      ? Promise.allSettled(state.directions.map((direction) => client.estimatedTimetablePayload(lineRef, direction.ref)))
+      : null,
+    fetchVehiclePositions(lineRef).catch((err) => {
+      console.error("Impossible de charger les positions des vehicules :", err);
+      return null;
+    }),
+  ]);
+  if (stopsState !== state) return;
+
+  if (timetables) {
+    state.timetableAt = Date.now();
+    timetables.forEach((result, i) => {
+      const directionRef = state.directions[i].ref;
+      let journeys = null;
+      try {
+        if (result.status !== "fulfilled") throw result.reason;
+        journeys = parseEstimatedTimetable(result.value);
+        state.errors.delete(directionRef);
+      } catch (err) {
+        state.errors.set(directionRef, err?.message ?? "erreur reseau");
+      }
+      // A failed refresh keeps showing what was already there rather than
+      // blanking the list.
+      if (journeys === null && state.models.has(directionRef)) return;
+      const model = buildDirection(journeys ?? [], loadStopsMemory(lineRef, directionRef));
+      if (journeys?.length > 0) saveStopsMemory(lineRef, directionRef, model.memory);
+      state.models.set(directionRef, model);
+    });
+  }
+  if (vehicles) state.vehicles = vehicles;
+  renderLineStops();
+}
+
+function directionPlacements(state, directionRef) {
+  const model = state.models.get(directionRef);
+  if (!model) return [];
+  return placeVehicles(model, state.vehicles, { directionRef, stopCoords: state.stopCoords });
+}
+
+function renderDirectionTabs(state) {
+  const tabsEl = document.getElementById("stops-directions");
+  tabsEl.innerHTML = "";
+  const vehicleWord = state.passage.mode === "tram" ? "tram" : "bus";
+  state.directions.forEach((direction, i) => {
+    const model = state.models.get(direction.ref);
+    const termini = model ? diagramTermini(model.diagram).map((key) => model.names.get(key)) : [];
+    const count = directionPlacements(state, direction.ref).length;
+
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "direction-tab";
+    tab.setAttribute("role", "tab");
+    const active = direction.ref === state.activeDir;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+
+    const caption = document.createElement("span");
+    caption.className = "direction-tab-caption";
+    caption.textContent = "Direction";
+    const name = document.createElement("span");
+    name.className = "direction-tab-name";
+    name.textContent = termini.length > 0 ? termini.slice(0, 2).join(" / ") : direction.name || `Sens ${i + 1}`;
+    const countEl = document.createElement("span");
+    countEl.className = "direction-tab-count";
+    countEl.textContent = count > 0 ? `${count} ${vehicleWord}${count > 1 && vehicleWord === "tram" ? "s" : ""} en ligne` : "";
+    tab.append(caption, name, countEl);
+
+    tab.addEventListener("click", () => {
+      if (state.activeDir === direction.ref) return;
+      state.activeDir = direction.ref;
+      renderLineStops();
+      // The other direction runs the line the other way round: start it
+      // from its own first stop rather than mid-list.
+      document.getElementById("stops-diagram").scrollTop = 0;
+      window.scrollTo({ top: 0 });
+      syncStopsUrl();
+    });
+    tabsEl.appendChild(tab);
+  });
+}
+
+function renderLineStops() {
+  const state = stopsState;
+  if (!state) return;
+  renderDirectionTabs(state);
+
+  const statusEl = document.getElementById("stops-status");
+  const diagramEl = document.getElementById("stops-diagram");
+  const model = state.models.get(state.activeDir);
+  const error = state.errors.get(state.activeDir);
+  const segments = model?.diagram.segments ?? [];
+
+  if (segments.length === 0) {
+    diagramEl.innerHTML = "";
+    state.renderedKey = null;
+    state.vehicleEls.clear();
+    statusEl.textContent = error
+      ? `Erreur : ${error}`
+      : "Aucun passage prevu dans ce sens pour le moment -- la liste des arrets s'affichera des qu'un vehicule y sera annonce.";
+    return;
+  }
+
+  if (error) {
+    statusEl.textContent = "Temps reel momentanement indisponible -- derniers horaires connus.";
+  } else if (!segments.some((segment) => segment.live)) {
+    statusEl.textContent = "Aucun vehicule annonce dans ce sens pour le moment (arrets d'apres les derniers passages connus).";
+  } else {
+    statusEl.textContent = "";
+  }
+
+  // Rebuilt only when the diagram itself changes (another direction, a
+  // branch appearing...), so a routine refresh doesn't reset the list's
+  // scroll position -- times and vehicles are updated in place below.
+  const key = `${state.activeDir}|${segments.map((segment) => `${segment.kind}:${segment.live}:${segment.stops.join(">")}`).join("|")}`;
+  if (key !== state.renderedKey) {
+    buildStopsDiagram(state, model);
+    state.renderedKey = key;
+  }
+  updateStopTimes(state, model);
+  updateDiagramVehicles(state);
+}
+
+function branchLabel(segment, model) {
+  const first = model.names.get(segment.stops[0]);
+  const last = model.names.get(segment.stops[segment.stops.length - 1]);
+  if (segment.kind === "start") return `Branche ${first}`;
+  if (segment.kind === "end") return `Branche ${last}`;
+  return `Variante par ${first}`;
+}
+
+function sortConnections(lines) {
+  return lines.slice().sort((a, b) => {
+    if (a.mode !== b.mode) return a.mode === "tram" ? -1 : 1;
+    return a.code.localeCompare(b.code, "fr", { numeric: true });
+  });
+}
+
+function stopGroupForKey(state, model, key) {
+  for (const id of model.stopIds.get(key) ?? []) {
+    const group = state.groupByStopId.get(id);
+    if (group) return group;
+  }
+  return null;
+}
+
+function stopDiagramRow(state, model, key) {
+  const li = document.createElement("li");
+  li.className = "diagram-stop";
+
+  const dot = document.createElement("span");
+  dot.className = "diagram-dot";
+
+  const main = document.createElement("div");
+  main.className = "diagram-stop-main";
+  const name = document.createElement("span");
+  name.className = "diagram-stop-name";
+  name.textContent = model.names.get(key) ?? key;
+  main.appendChild(name);
+
+  const group = stopGroupForKey(state, model, key);
+  if (group) {
+    const others = sortConnections(
+      group.lineRefs
+        .filter((ref) => ref !== state.passage.lineRef)
+        .map((ref) => state.linesByRef.get(ref))
+        .filter(Boolean),
+    );
+    if (others.length > 0) {
+      const connections = document.createElement("span");
+      connections.className = "diagram-connections";
+      for (const line of others.slice(0, CONNECTIONS_SHOWN)) {
+        const badge = document.createElement("span");
+        badge.className = "mini-badge";
+        badge.textContent = line.code;
+        badge.title = line.name;
+        paintSolidBadge(badge, lineAsPassage(line), 1);
+        connections.appendChild(badge);
+      }
+      if (others.length > CONNECTIONS_SHOWN) {
+        const more = document.createElement("span");
+        more.className = "mini-badge more";
+        more.textContent = `+${others.length - CONNECTIONS_SHOWN}`;
+        connections.appendChild(more);
+      }
+      main.appendChild(connections);
+    }
+
+    li.tabIndex = 0;
+    li.setAttribute("role", "button");
+    const open = () => {
+      closeLineStops();
+      openBoard(group);
+    };
+    li.addEventListener("click", open);
+    li.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      open();
+    });
+  }
+
+  const times = document.createElement("span");
+  times.className = "diagram-stop-times";
+  li.append(dot, main, times);
+  return li;
+}
+
+function buildStopsDiagram(state, model) {
+  const diagramEl = document.getElementById("stops-diagram");
+  const scrollTop = diagramEl.scrollTop;
+  diagramEl.innerHTML = "";
+  state.rowsByKey = new Map();
+  state.segmentByKey = new Map();
+  state.vehicleEls = new Map();
+
+  for (const segment of model.diagram.segments) {
+    const segmentEl = document.createElement("div");
+    segmentEl.className = `diagram-segment kind-${segment.kind}`;
+    segmentEl.classList.toggle("is-inactive", !segment.live);
+    if (segment.kind !== "trunk") {
+      const heading = document.createElement("div");
+      heading.className = "diagram-branch-heading";
+      heading.textContent = branchLabel(segment, model);
+      if (!segment.live) {
+        const note = document.createElement("span");
+        note.className = "diagram-branch-note";
+        note.textContent = "pas de service en ce moment";
+        heading.appendChild(note);
+      }
+      segmentEl.appendChild(heading);
+    }
+    const list = document.createElement("ol");
+    list.className = "diagram-stops";
+    segment.stops.forEach((key, i) => {
+      const row = stopDiagramRow(state, model, key);
+      if (segment.origin && i === 0) row.classList.add("is-terminus", "is-line-start");
+      if (segment.terminal && i === segment.stops.length - 1) row.classList.add("is-terminus", "is-line-end");
+      list.appendChild(row);
+      state.rowsByKey.set(key, row);
+      state.segmentByKey.set(key, segmentEl);
+    });
+    segmentEl.appendChild(list);
+    diagramEl.appendChild(segmentEl);
+  }
+  diagramEl.scrollTop = scrollTop;
+}
+
+function updateStopTimes(state, model) {
+  const now = Date.now();
+  for (const [key, row] of state.rowsByKey) {
+    const timesEl = row.querySelector(".diagram-stop-times");
+    timesEl.innerHTML = "";
+    // Nobody boards at the end of the line in this direction -- its
+    // "passages" are just arrivals.
+    if (row.classList.contains("is-line-end")) continue;
+    const upcoming = (model.upcoming.get(key) ?? []).filter((when) => when.getTime() >= now - 30000);
+    upcoming.forEach((when, i) => {
+      const el = document.createElement("span");
+      el.textContent = formatWait(when, now);
+      if (i > 0) el.className = "later";
+      timesEl.appendChild(el);
+    });
+  }
+}
+
+function rowCenter(row) {
+  return row.offsetTop + row.offsetHeight / 2;
+}
+
+// Positions every vehicle of the active direction on the line, between the
+// stop it just left and the one it's heading to (or on a stop's dot while
+// stopped there). Each vehicle keeps its own element across refreshes so
+// it glides to its new spot (CSS transition on top) rather than jumping.
+function updateDiagramVehicles(state) {
+  const placements = directionPlacements(state, state.activeDir);
+  const positioned = [];
+  for (const placement of placements) {
+    const row = state.rowsByKey.get(placement.key);
+    const segmentEl = state.segmentByKey.get(placement.key);
+    if (!row || !segmentEl) continue;
+    let top = rowCenter(row);
+    if (placement.fraction < 1) {
+      const prev = placement.prevKey ? state.rowsByKey.get(placement.prevKey) : null;
+      if (prev && prev.nextElementSibling === row) {
+        top = rowCenter(prev) + placement.fraction * (rowCenter(row) - rowCenter(prev));
+      } else {
+        // Coming from another segment (a branch joining the trunk) or from
+        // nowhere known: somewhere in the half-row just above the stop.
+        top = rowCenter(row) - (1 - placement.fraction) * (row.offsetHeight / 2);
+      }
+    }
+    positioned.push({ placement, segmentEl, top });
+  }
+
+  // Vehicles bunched together (several waiting at a terminus...) would
+  // stack their labels on top of each other: spread them out a little.
+  positioned.sort((a, b) => a.top - b.top);
+  const lastTopBySegment = new Map();
+  for (const item of positioned) {
+    const lastTop = lastTopBySegment.get(item.segmentEl);
+    if (lastTop !== undefined && item.top - lastTop < VEHICLE_MIN_GAP_PX) item.top = lastTop + VEHICLE_MIN_GAP_PX;
+    lastTopBySegment.set(item.segmentEl, item.top);
+  }
+
+  const seen = new Set();
+  for (const { placement, segmentEl, top } of positioned) {
+    const vehicle = placement.vehicle;
+    const id = vehicle.id || `${vehicle.tripId}`;
+    seen.add(id);
+    let el = state.vehicleEls.get(id);
+    if (!el) {
+      el = document.createElement("button");
+      el.type = "button";
+      el.className = "diagram-vehicle";
+      el.innerHTML = '<span class="diagram-vehicle-label"></span><span class="diagram-vehicle-chip"></span>';
+      el.addEventListener("click", () => {
+        // Open the map right on this vehicle, with its "next stops" tab.
+        const current = state.vehicles.find((v) => (v.id || `${v.tripId}`) === id) ?? vehicle;
+        const passage = state.passage;
+        closeLineStops();
+        openLineMap(passage, { zoom: 16, lat: current.latitude, lng: current.longitude, veh: [current.id], active: current.id });
+      });
+      state.vehicleEls.set(id, el);
+    }
+    if (el.parentElement !== segmentEl) segmentEl.appendChild(el);
+    el.style.top = `${top}px`;
+    el.classList.toggle("is-moving", vehicle.moving);
+    el.classList.toggle("is-stopped", !vehicle.moving);
+
+    const label = el.querySelector(".diagram-vehicle-label");
+    label.textContent = vehicleShortName(vehicle);
+    const delay = placement.delayMinutes;
+    if (delay !== null && Math.abs(delay) >= 2) {
+      const delayEl = document.createElement("span");
+      delayEl.className = `diagram-vehicle-delay ${delay > 0 ? "late" : "early"}`;
+      delayEl.textContent = delay > 0 ? `+${delay}` : `${delay}`;
+      label.appendChild(delayEl);
+    }
+    const kind = state.passage.mode === "tram" ? "Rame" : "Bus";
+    const delayText =
+      delay === null ? "" : delay === 0 ? " - a l'heure" : delay > 0 ? ` - ${delay} min de retard` : ` - ${-delay} min d'avance`;
+    el.title = `${kind} ${vehicleShortName(vehicle)}${vehicle.label ? ` vers ${vehicle.label}` : ""}${delayText}${vehicle.moving ? "" : " (a l'arret)"}`;
+    el.setAttribute("aria-label", el.title);
+  }
+  for (const [id, el] of state.vehicleEls) {
+    if (!seen.has(id)) {
+      el.remove();
+      state.vehicleEls.delete(id);
+    }
+  }
+}
+
+// Row heights change with the viewport width (long names wrap), so vehicle
+// offsets computed for the old layout would drift off their stops.
+window.addEventListener("resize", () => {
+  if (stopsState && !screens.stops.hidden) updateDiagramVehicles(stopsState);
+});
+
+// The star fills in (gold, see #favorite-toggle.is-on) once the stop is a
+// favorite; the label stays short so the stop name keeps room in the header.
 function updateFavoriteButton() {
   const btn = document.getElementById("favorite-toggle");
   const isFavorite = favorites.load().includes(currentStop.ref);
-  btn.textContent = isFavorite ? "★ Favori" : "☆ Ajouter aux favoris";
+  btn.classList.toggle("is-on", isFavorite);
+  btn.setAttribute("aria-pressed", String(isFavorite));
+  btn.title = isFavorite ? "Retirer des favoris" : "Ajouter aux favoris";
 }
 
 function openBoard(stop) {
@@ -1849,6 +2391,8 @@ for (const id of ["filter-tram", "filter-bus"]) {
       syncUrl({ line: currentLinePassage.lineRef });
     } else if (!screens.map.hidden && currentFleetContext) {
       syncUrl({ fleet: currentFleetContext.mode });
+    } else if (!screens.stops.hidden && stopsState) {
+      syncStopsUrl();
     } else {
       syncUrl();
       runSearch(document.getElementById("search-input").value);
@@ -1859,6 +2403,7 @@ for (const id of ["filter-tram", "filter-bus"]) {
 function goHome() {
   if (refreshTimer) clearInterval(refreshTimer);
   closeLineMap();
+  closeLineStops();
   showScreen("search");
   syncUrl(); // drop the ?stop= param, keep the search text/filters
 }
@@ -1872,6 +2417,28 @@ document.getElementById("back-from-map").addEventListener("click", () => {
   // Drop the ?line=/?fleet= param; restore ?stop= instead when heading back
   // to a stop board rather than the search screen.
   syncUrl(mapReturnScreen === "board" && currentStop ? { stop: currentStop.ref } : {});
+});
+
+document.getElementById("back-from-stops").addEventListener("click", () => {
+  closeLineStops();
+  showScreen(mapReturnScreen);
+  syncUrl(mapReturnScreen === "board" && currentStop ? { stop: currentStop.ref } : {});
+});
+
+// The map and the stops list are two views of the same line: each header
+// has a button switching straight to the other.
+document.getElementById("map-to-stops").addEventListener("click", () => {
+  const passage = currentLinePassage;
+  if (!passage) return;
+  closeLineMap();
+  openLineStops(passage);
+});
+
+document.getElementById("stops-to-map").addEventListener("click", () => {
+  const passage = stopsState?.passage;
+  if (!passage) return;
+  closeLineStops();
+  openLineMap(passage);
 });
 
 document.getElementById("tab-vehicles").addEventListener("click", () => {
@@ -1939,6 +2506,10 @@ async function init() {
   if (lineRef) {
     const lines = await client.listLines();
     const line = lines.find((l) => l.ref === lineRef);
+    if (line && params.get("view") === "stops") {
+      openLineStops(lineAsPassage(line), { dir: params.get("dir") }); // same for its stops list, on the same direction
+      return;
+    }
     if (line) {
       openLineMap(lineAsPassage(line), parseMapRestore(params)); // refreshing a line map reopens the same line instead of losing it
       return;

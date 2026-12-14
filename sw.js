@@ -8,7 +8,7 @@
 // The browser only re-checks this file's own bytes for updates, so editing
 // app.js/style.css/etc. without also bumping this constant leaves everyone
 // already installed stuck on the old cached copy indefinitely.
-const CACHE_VERSION = "v10";
+const CACHE_VERSION = "v11";
 const CACHE_NAME = `tbm-static-${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -21,6 +21,7 @@ const PRECACHE_URLS = [
   "./js/favorites.js",
   "./js/lineShapes.js",
   "./js/lineShapeOverrides.js",
+  "./js/lineStops.js",
   "./js/quartiers.js",
   "./js/tripUpdates.js",
   "./js/vehicleMotion.js",
