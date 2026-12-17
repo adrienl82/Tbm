@@ -8,7 +8,7 @@
 // The browser only re-checks this file's own bytes for updates, so editing
 // app.js/style.css/etc. without also bumping this constant leaves everyone
 // already installed stuck on the old cached copy indefinitely.
-const CACHE_VERSION = "v11";
+const CACHE_VERSION = "v12";
 const CACHE_NAME = `tbm-static-${CACHE_VERSION}`;
 
 const PRECACHE_URLS = [
@@ -83,6 +83,20 @@ self.addEventListener("activate", (event) => {
 // kick in. Network-first instead means "offline in the bus" (the actual
 // point of caching this at all) is the only time the cache is ever used;
 // with any connectivity at all, the latest deployed code always wins.
+//
+// Chrome also keeps a page's CSS/JS in memory and, on a plain F5, reuses any
+// copy its headers still call fresh without even asking this worker --
+// showing new HTML with the old stylesheet for up to 10 min after a deploy
+// (GitHub Pages sends max-age=600). Handing the app's own files over as
+// "no-cache" makes every reload come back here first. Cross-origin (opaque)
+// responses can't be rebuilt, and are versioned CDN files anyway.
+function alwaysRevalidate(response) {
+  if (response.type !== "basic") return response;
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "no-cache");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || NEVER_CACHE_HOSTS.has(url.hostname)) return; // let the browser handle it normally
@@ -102,7 +116,7 @@ self.addEventListener("fetch", (event) => {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         }
-        return response;
+        return alwaysRevalidate(response);
       })
       .catch(() => caches.match(event.request)),
   );

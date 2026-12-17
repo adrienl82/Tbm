@@ -222,6 +222,18 @@ input[type="search"] {
   height: 18px;
 }
 
+/* "Towards" arrow in front of a direction chip's terminus: inline in the
+   text, sitting on its baseline and exactly as tall as its capitals (1cap;
+   0.7em is close enough where that unit isn't supported). */
+.chip-arrow {
+  width: calc(0.7em * 26 / 18);
+  height: 0.7em;
+  width: calc(1cap * 26 / 18);
+  height: 1cap;
+  margin-right: 6px;
+  vertical-align: baseline;
+}
+
 /* A map direction chip: colored like the line being shown. */
 .direction-filters .chip {
   --chip-color: var(--line-color, var(--accent));

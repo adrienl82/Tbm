@@ -870,7 +870,7 @@ function updateDirectionLabels(allLineVehicles) {
     if (summary.directionId !== 0 && summary.directionId !== 1) continue;
     counts[summary.directionId] = summary.count;
     const el = document.getElementById(`dir-${summary.directionId}-label`);
-    if (el && summary.label) el.textContent = `Vers ${summary.label}`;
+    if (el && summary.label) el.textContent = summary.label; // the chip's own arrow icon stands for "vers"
   }
   for (const id of [0, 1]) {
     document.getElementById(`dir-${id}`).closest("label").hidden = counts[id] === 0;

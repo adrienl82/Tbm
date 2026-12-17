@@ -19,9 +19,13 @@
   <body>
     <!-- Icon sprite: each <svg><use href="#i-..."/></svg> below draws one of
          these. Stroke/fill come from the using <svg> (currentColor), so an
-         icon takes its button's text color. -->
+         icon takes its button's text color. Their width/height attributes
+         are only a fallback (style.css sets the real sizes): without them,
+         a stale cached style.css would draw a new icon at 300x150. -->
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></symbol>
+      <!-- Cropped to its own outline (stroke included), see .chip-arrow. -->
+      <symbol id="i-arrow" viewBox="0 0 26 18"><path d="M1.6 9h22.8M17 1.6 24.4 9 17 16.4" /></symbol>
       <symbol id="i-map" viewBox="0 0 24 24">
         <path d="M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2-6-2z" />
         <path d="M9 4.5v13M15 6.5v13" />
@@ -65,11 +69,11 @@
       <div class="mode-filters">
         <label class="chip">
           <input type="checkbox" id="filter-tram" name="modes" value="tram" form="search-form" checked />
-          <svg class="chip-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-tram" /></svg> Tram
+          <svg class="chip-icon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-tram" /></svg> Tram
         </label>
         <label class="chip">
           <input type="checkbox" id="filter-bus" name="modes" value="bus" form="search-form" checked />
-          <svg class="chip-icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bus" /></svg> Bus
+          <svg class="chip-icon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bus" /></svg> Bus
         </label>
       </div>
 
@@ -91,9 +95,9 @@
 
       <section id="screen-board" hidden>
         <header class="board-header">
-          <button id="back-from-board" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
+          <button id="back-from-board" class="link" type="button"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
           <h2 id="board-title"></h2>
-          <button id="favorite-toggle" class="link" type="button" aria-pressed="false" title="Ajouter aux favoris"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-star" /></svg><span id="favorite-label">Favori</span></button>
+          <button id="favorite-toggle" class="link" type="button" aria-pressed="false" title="Ajouter aux favoris"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-star" /></svg><span id="favorite-label">Favori</span></button>
         </header>
         <p id="board-status" class="status"></p>
         <ul id="board-passages" class="passage-list"></ul>
@@ -101,7 +105,7 @@
 
       <section id="screen-favorites" hidden>
         <header class="board-header">
-          <button id="back-from-favorites" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
+          <button id="back-from-favorites" class="link" type="button"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
           <h2>Mes favoris</h2>
         </header>
         <ul id="favorites-list" class="stop-list"></ul>
@@ -109,16 +113,16 @@
 
       <section id="screen-map" hidden>
         <header class="board-header">
-          <button id="back-from-map" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
+          <button id="back-from-map" class="link" type="button"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
           <h2 id="map-title"></h2>
-          <button id="map-to-stops" class="link" type="button" hidden><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stops" /></svg>Arrets</button>
+          <button id="map-to-stops" class="link" type="button" hidden><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-stops" /></svg>Arrets</button>
         </header>
         <p id="map-status" class="status"></p>
         <div id="direction-filters" class="direction-filters" hidden>
-          <label class="chip"><input type="checkbox" id="dir-0" checked /> <span id="dir-0-label">Sens 1</span></label>
-          <label class="chip"><input type="checkbox" id="dir-1" checked /> <span id="dir-1-label">Sens 2</span></label>
+          <label class="chip"><input type="checkbox" id="dir-0" checked /> <span><svg class="chip-arrow" width="1em" height="0.7em" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow" /></svg><span id="dir-0-label">Sens 1</span></span></label>
+          <label class="chip"><input type="checkbox" id="dir-1" checked /> <span><svg class="chip-arrow" width="1em" height="0.7em" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow" /></svg><span id="dir-1-label">Sens 2</span></span></label>
           <button id="recenter-button" class="link icon-button" type="button" aria-label="Recentrer sur ma position" title="Recentrer sur ma position">
-            <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-locate" /></svg>
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-locate" /></svg>
           </button>
         </div>
         <div id="line-map"></div>
@@ -150,9 +154,9 @@
            it (see openLineStops in app.js). -->
       <section id="screen-stops" hidden>
         <header class="board-header">
-          <button id="back-from-stops" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
+          <button id="back-from-stops" class="link" type="button"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-back" /></svg>Retour</button>
           <h2 id="stops-title" class="line-title"></h2>
-          <button id="stops-to-map" class="link" type="button"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-map" /></svg>Carte</button>
+          <button id="stops-to-map" class="link" type="button"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-map" /></svg>Carte</button>
         </header>
         <div id="stops-directions" class="direction-tabs" role="tablist"></div>
         <p id="stops-status" class="status"></p>

@@ -58,7 +58,7 @@ ouvre sa carte ; le bouton **Arrets** bascule sur la liste de ses arrets, et
 
 - Trace de la ligne, arrets, et vehicules en temps reel, animes entre deux
   positions GPS.
-- Filtre par sens (« Vers ... »), bouton pour se recentrer sur sa position.
+- Filtre par sens (« → terminus »), bouton pour se recentrer sur sa position.
 - Double-tap sur un vehicule : un onglet avec ses prochains arrets et heures
   prevues (plusieurs onglets possibles).
 - Signalement d'un incident probable quand plusieurs vehicules sont a l'arret
